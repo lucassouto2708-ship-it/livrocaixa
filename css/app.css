@@ -21,6 +21,7 @@
   --shadow-dlg:0 16px 40px rgba(16,24,40,.18);
   /* aliases da assinatura */
   --brand:var(--primary); --muted:var(--text-2); --line-strong:var(--border-strong);
+  --sig:var(--brand); --sig-glint:#8fb8ef;
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){
@@ -33,6 +34,7 @@
     --err:#EC7B6E; --err-soft:#3A2120; --err-line:#6B3530;
     --on-primary:#0E1826; --toast-bg:#E6E9ED; --toast-fg:#13171C;
     --brand-panel:#17325A;
+    --sig:#D6E5FA; --sig-glint:#FFFFFF;
     --shadow:0 1px 2px rgba(0,0,0,.35);
     --shadow-dlg:0 16px 40px rgba(0,0,0,.5);
     color-scheme:dark;
@@ -47,6 +49,7 @@
   --err:#EC7B6E; --err-soft:#3A2120; --err-line:#6B3530;
   --on-primary:#0E1826; --toast-bg:#E6E9ED; --toast-fg:#13171C;
   --brand-panel:#17325A;
+  --sig:#D6E5FA; --sig-glint:#FFFFFF;
   --shadow:0 1px 2px rgba(0,0,0,.35);
   --shadow-dlg:0 16px 40px rgba(0,0,0,.5);
   color-scheme:dark;
@@ -116,11 +119,11 @@ input.valor{font-family:var(--mono);text-align:right}
   border-bottom:1px solid color-mix(in srgb,var(--brand) 40%,transparent)}
 .cred-branco{display:inline-block;margin-top:10px;font-size:15px;color:#fff}
 .cred-branco a{color:#fff;font-weight:600;text-decoration:none;border-bottom:1px solid rgba(255,255,255,.5)}
-.brilho{background:linear-gradient(110deg,var(--brand) 35%,#8fb8ef 50%,var(--brand) 65%);background-size:250% 100%;
+.brilho{background:linear-gradient(110deg,var(--sig) 35%,var(--sig-glint) 50%,var(--sig) 65%);background-size:250% 100%;
   -webkit-background-clip:text;background-clip:text;color:transparent;animation:brilho 3.2s linear infinite}
 .brilho.branco{background-image:linear-gradient(110deg,#fff 35%,#9cc3f5 50%,#fff 65%)}
 @keyframes brilho{from{background-position:100% 0}to{background-position:-150% 0}}
-@media (prefers-reduced-motion:reduce){.brilho{animation:none;color:var(--brand);background:none}.brilho.branco{color:#fff;background:none}}
+@media (prefers-reduced-motion:reduce){.brilho{animation:none;color:var(--sig);background:none}.brilho.branco{color:#fff;background:none}}
 
 /* ---------- login ---------- */
 .login{min-height:100vh;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr)}
