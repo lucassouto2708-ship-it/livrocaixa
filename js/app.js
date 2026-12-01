@@ -354,16 +354,26 @@
     $('loginBtn').disabled = false;
   }
   async function enterApp(session) {
-    const { data: perfil, error } = await sb.from('lc_perfis').select('id,nome,email,ativo').eq('id', session.user.id).maybeSingle();
+    const { data: perfil, error } = await sb.from('lc_perfis').select('id,nome,email,ativo,papel').eq('id', session.user.id).maybeSingle();
     if (error) { showLogin(errMsg(error)); return; }
-    if (!perfil || perfil.ativo === false) {
+    let p = perfil;
+    if (!p) {
+      // Primeiro acesso do sistema: se ainda não há perfis, este usuário vira o administrador.
+      const { data: virou } = await sb.rpc('lc_primeiro_acesso');
+      if (virou) {
+        const r = await sb.from('lc_perfis').select('id,nome,email,ativo,papel').eq('id', session.user.id).maybeSingle();
+        p = r.data;
+      }
+    }
+    if (!p || p.ativo === false) {
       await sb.auth.signOut();
       showLogin('Seu usuário não tem acesso ao Livro Caixa. Peça ao administrador para liberar.');
       return;
     }
-    S.user = perfil;
-    $('whoami').textContent = perfil.nome || perfil.email || session.user.email || '';
-    $('whoami').title = perfil.email || session.user.email || '';
+    S.user = p;
+    $('whoami').textContent = (p.nome || p.email || session.user.email || '') + (p.papel === 'admin' ? ' · admin' : '');
+    $('whoami').title = p.email || session.user.email || '';
+    $('usersBtn').hidden = p.papel !== 'admin';
     $('boot').hidden = true; $('login').hidden = true; $('app').hidden = false;
     resetForm(false); render();
     try { await loadContas(); } catch (e) { banner('Não foi possível carregar as contas: ' + errMsg(e), true); }
@@ -387,7 +397,81 @@
     if (rtChannel) { sb.removeChannel(rtChannel); rtChannel = null; }
     await sb.auth.signOut();
     S.lanc = []; S.loaded = false; S.user = null;
+    if ($('usersDlg').open) $('usersDlg').close();
+    $('usersBtn').hidden = true;
     showLogin('');
+  });
+
+  /* ---------- usuários (só administrador; o RLS garante) ---------- */
+  function userMsg(msg, ok) {
+    const e = $('userErr'); e.textContent = msg || ''; e.hidden = !msg; e.classList.toggle('ok', !!ok);
+  }
+  const papelTxt = (p) => (p === 'admin' ? 'Administrador' : 'Usuário');
+  async function loadUsers() {
+    const { data, error } = await sb.from('lc_perfis').select('id,nome,email,papel,ativo').order('nome');
+    const tb = $('usersRows'); tb.textContent = '';
+    if (error) { userMsg('Não foi possível carregar os usuários: ' + errMsg(error)); return; }
+    for (const u of data) {
+      const me = S.user && u.id === S.user.id;
+      const tr = document.createElement('tr');
+      const n = document.createElement('td'); n.textContent = u.nome || '—';
+      if (me) { const y = document.createElement('span'); y.className = 'you'; y.textContent = '(você)'; n.appendChild(y); }
+      const e = document.createElement('td'); e.className = 'email'; e.textContent = u.email || '';
+      const pa = document.createElement('td'); const ps = document.createElement('span');
+      ps.className = 'pill' + (u.papel === 'admin' ? ' admin' : ''); ps.textContent = papelTxt(u.papel); pa.appendChild(ps);
+      const st = document.createElement('td'); const ss = document.createElement('span');
+      ss.className = 'pill ' + (u.ativo ? 'on' : 'off'); ss.textContent = u.ativo ? 'Ativo' : 'Desativado'; st.appendChild(ss);
+      const act = document.createElement('td'); act.className = 'act';
+      if (!me) {
+        const b1 = document.createElement('button'); b1.type = 'button';
+        b1.textContent = u.papel === 'admin' ? 'Tornar usuário' : 'Tornar admin';
+        b1.addEventListener('click', () => updUser(u.id, { papel: u.papel === 'admin' ? 'usuario' : 'admin' }, b1));
+        const b2 = document.createElement('button'); b2.type = 'button';
+        b2.textContent = u.ativo ? 'Desativar' : 'Reativar';
+        b2.addEventListener('click', () => updUser(u.id, { ativo: !u.ativo }, b2));
+        act.append(b1, b2);
+      }
+      tr.append(n, e, pa, st, act); tb.appendChild(tr);
+    }
+  }
+  async function updUser(id, patch, btn) {
+    btn.disabled = true; userMsg('');
+    const { data, error } = await sb.from('lc_perfis').update(patch).eq('id', id).select('id');
+    if (error) userMsg(errMsg(error).replace(/^.*?(Você não pode|O sistema precisa)/, '$1'));
+    else if (!data || !data.length) userMsg('Sem permissão para alterar este usuário.');
+    else userMsg('Usuário atualizado.', true);
+    await loadUsers();
+  }
+  $('usersBtn').addEventListener('click', () => {
+    userMsg(''); $('usersDlg').showModal(); loadUsers(); $('uNome').focus();
+  });
+  $('usersClose').addEventListener('click', () => $('usersDlg').close());
+  $('userForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault(); userMsg('');
+    const nome = $('uNome').value.trim(), email = $('uEmail').value.trim().toLowerCase(), senha = $('uSenha').value, papel = $('uPapel').value;
+    if (!nome) { userMsg('Informe o nome.'); $('uNome').focus(); return; }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { userMsg('Informe um e-mail válido.'); $('uEmail').focus(); return; }
+    if (senha.length < 6) { userMsg('A senha precisa ter pelo menos 6 caracteres.'); $('uSenha').focus(); return; }
+    $('uSave').disabled = true;
+    try {
+      // Cria o login por um cliente separado (sem sessão), para não trocar o usuário logado.
+      const sb2 = window.supabase.createClient(cfg.url, cfg.anonKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
+      const { data, error } = await sb2.auth.signUp({ email, password: senha });
+      if (error) {
+        if (/already registered|already exists/i.test(error.message)) throw new Error('Já existe um login com este e-mail.');
+        if (/signups? not allowed|disabled/i.test(error.message)) throw new Error('O cadastro está desligado no Supabase. Ligue "Allow new users to sign up" em Authentication.');
+        throw error;
+      }
+      const u = data && data.user;
+      if (!u || (u.identities && u.identities.length === 0)) throw new Error('Já existe um login com este e-mail.');
+      const { error: e2 } = await sb.from('lc_perfis').insert({ id: u.id, nome, email, papel, ativo: true });
+      if (e2) throw e2;
+      $('userForm').reset();
+      userMsg(data.session ? nome + ' foi criado(a) e já pode entrar.' : nome + ' foi criado(a). O Supabase está pedindo confirmação de e-mail: desligue "Confirm email" ou confirme o usuário em Authentication.', true);
+      await loadUsers();
+    } catch (e) {
+      userMsg(e.message && /^(Já existe|O cadastro)/.test(e.message) ? e.message : 'Não foi possível criar: ' + errMsg(e));
+    } finally { $('uSave').disabled = false; }
   });
 
   (async () => {

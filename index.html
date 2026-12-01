@@ -52,6 +52,7 @@
       </div>
       <div class="who">
         <span id="whoami"></span>
+        <button id="usersBtn" type="button" class="sm" hidden>Usuários</button>
         <button id="logout" type="button" class="sm">Sair</button>
       </div>
     </div>
@@ -149,6 +150,32 @@
 
   <footer class="credito">Desenvolvido por <a href="https://lucas-souto-sites.vercel.app/" target="_blank" rel="noopener">Lucas Souto</a></footer>
 </div>
+
+<!-- ============ USUÁRIOS (só administrador) ============ -->
+<dialog id="usersDlg" class="dlg" aria-labelledby="usersTitle">
+  <div class="dlg-head">
+    <div>
+      <h2 id="usersTitle">Usuários</h2>
+      <p class="muted">Quem pode entrar no Livro Caixa. Administradores também gerenciam usuários.</p>
+    </div>
+    <button type="button" class="sm" id="usersClose">Fechar</button>
+  </div>
+  <form id="userForm" class="user-form" autocomplete="off" novalidate>
+    <div class="fld"><label class="f" for="uNome">Nome</label><input id="uNome" required maxlength="80"></div>
+    <div class="fld"><label class="f" for="uEmail">E-mail (login)</label><input id="uEmail" type="email" required autocomplete="off"></div>
+    <div class="fld"><label class="f" for="uSenha">Senha inicial</label><input id="uSenha" type="text" required minlength="6" autocomplete="new-password" placeholder="mínimo 6 caracteres"></div>
+    <div class="fld"><label class="f" for="uPapel">Papel</label>
+      <select id="uPapel"><option value="usuario">Usuário</option><option value="admin">Administrador</option></select></div>
+    <div class="fld fld-btn"><button type="submit" class="primary" id="uSave">Criar usuário</button></div>
+    <p id="userErr" class="form-err" role="alert" hidden></p>
+  </form>
+  <div class="tw">
+    <table class="users">
+      <thead><tr><th>Nome</th><th>E-mail</th><th>Papel</th><th>Situação</th><th class="c-act"><span class="sr">Ações</span></th></tr></thead>
+      <tbody id="usersRows"></tbody>
+    </table>
+  </div>
+</dialog>
 
 <div id="boot" class="boot" role="status">Carregando…</div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>

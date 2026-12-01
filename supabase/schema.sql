@@ -6,9 +6,13 @@ create table if not exists public.lc_perfis (
   id uuid primary key references auth.users(id) on delete cascade,
   nome text not null default '',
   email text,
+  papel text not null default 'usuario',
   ativo boolean not null default true,
   criado_em timestamptz not null default now()
 );
+alter table public.lc_perfis add column if not exists papel text not null default 'usuario';
+alter table public.lc_perfis drop constraint if exists lc_perfis_papel_chk;
+alter table public.lc_perfis add constraint lc_perfis_papel_chk check (papel in ('admin','usuario'));
 
 create table if not exists public.lc_contas (
   id integer primary key,                 -- código da conta no boletim de tesouraria
@@ -65,6 +69,48 @@ language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.lc_perfis where id = auth.uid() and ativo);
 $$;
 
+-- Usuário logado é administrador ativo?
+create or replace function public.lc_is_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.lc_perfis where id = auth.uid() and ativo and papel = 'admin');
+$$;
+
+-- Primeiro acesso: se ainda não há nenhum perfil, quem chamar vira o administrador (master).
+create or replace function public.lc_primeiro_acesso() returns boolean
+language plpgsql security definer set search_path = public as $$
+declare v_email text;
+begin
+  if auth.uid() is null then return false; end if;
+  lock table public.lc_perfis in exclusive mode;
+  if exists (select 1 from public.lc_perfis) then return false; end if;
+  select email into v_email from auth.users where id = auth.uid();
+  insert into public.lc_perfis (id, nome, email, papel, ativo)
+    values (auth.uid(), coalesce(split_part(v_email,'@',1),'Administrador'), v_email, 'admin', true);
+  return true;
+end $$;
+revoke all on function public.lc_primeiro_acesso() from public, anon;
+grant execute on function public.lc_primeiro_acesso() to authenticated;
+
+-- Proteções dos perfis: ninguém altera o próprio papel/ativo e o sistema nunca fica sem admin ativo.
+create or replace function public.lc_guard_perfil() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'UPDATE' and new.id = auth.uid()
+     and (new.papel is distinct from old.papel or new.ativo is distinct from old.ativo) then
+    raise exception 'Você não pode alterar o próprio papel nem se desativar.';
+  end if;
+  if (tg_op = 'DELETE' or new.papel <> 'admin' or not new.ativo) and old.papel = 'admin' and old.ativo
+     and not exists (select 1 from public.lc_perfis where papel = 'admin' and ativo and id <> old.id) then
+    raise exception 'O sistema precisa de pelo menos um administrador ativo.';
+  end if;
+  if tg_op = 'DELETE' then return old; end if;
+  new.id := old.id;
+  return new;
+end $$;
+drop trigger if exists lc_perfis_guard on public.lc_perfis;
+create trigger lc_perfis_guard before update or delete on public.lc_perfis
+  for each row execute function public.lc_guard_perfil();
+
 -- Registra quem alterou e quando
 create or replace function public.lc_marca_alteracao() returns trigger
 language plpgsql security definer set search_path = public as $$
@@ -85,8 +131,14 @@ alter table public.lc_contas      enable row level security;
 alter table public.lc_lancamentos enable row level security;
 
 drop policy if exists lc_perfis_sel on public.lc_perfis;
+drop policy if exists lc_perfis_ins on public.lc_perfis;
+drop policy if exists lc_perfis_upd on public.lc_perfis;
 create policy lc_perfis_sel on public.lc_perfis for select to authenticated
-  using (id = auth.uid());
+  using (id = auth.uid() or public.lc_is_admin());
+create policy lc_perfis_ins on public.lc_perfis for insert to authenticated
+  with check (public.lc_is_admin());
+create policy lc_perfis_upd on public.lc_perfis for update to authenticated
+  using (public.lc_is_admin()) with check (public.lc_is_admin());
 
 drop policy if exists lc_contas_sel on public.lc_contas;
 create policy lc_contas_sel on public.lc_contas for select to authenticated
@@ -110,9 +162,10 @@ do $$ begin
 exception when undefined_object then null;
 end $$;
 
--- ---------- liberar um usuário ----------
--- 1) Authentication > Users > Add user (e-mail e senha).
--- 2) Rode, trocando o e-mail:
--- insert into public.lc_perfis (id, nome, email)
---   select id, 'Nome da pessoa', email from auth.users where email = 'pessoa@exemplo.com'
--- on conflict (id) do update set ativo = true;
+-- ---------- usuários ----------
+-- O PRIMEIRO usuário que entrar no sistema (com lc_perfis vazia) vira administrador automaticamente.
+-- Depois, o administrador cria os demais pela tela "Usuários" do próprio sistema.
+-- Para isso funcionar, em Authentication > Sign In / Providers > Email:
+--   * "Allow new users to sign up" LIGADO (a tela de usuários usa o cadastro do Supabase);
+--   * "Confirm email" DESLIGADO (o usuário criado já entra direto).
+-- Quem se cadastrar por fora não vê nada: sem perfil ativo em lc_perfis o RLS bloqueia tudo.
