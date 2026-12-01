@@ -125,6 +125,16 @@ drop trigger if exists lc_lancamentos_upd on public.lc_lancamentos;
 create trigger lc_lancamentos_upd before update on public.lc_lancamentos
   for each row execute function public.lc_marca_alteracao();
 
+-- ---------- permissões ----------
+-- Projetos novos do Supabase não liberam mais as tabelas automaticamente.
+-- Só usuários logados acessam; quem vê o quê continua decidido pelo RLS abaixo.
+revoke all on public.lc_perfis, public.lc_contas, public.lc_lancamentos from anon;
+grant usage on schema public to authenticated;
+grant select, insert, update on public.lc_perfis to authenticated;
+grant select on public.lc_contas to authenticated;
+grant select, insert, update, delete on public.lc_lancamentos to authenticated;
+grant execute on function public.lc_ok(), public.lc_is_admin() to authenticated;
+
 -- ---------- RLS ----------
 alter table public.lc_perfis      enable row level security;
 alter table public.lc_contas      enable row level security;
