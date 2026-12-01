@@ -53,6 +53,24 @@
     editId: null, confirmId: null, user: null,
   };
 
+  /* ---------- tema claro / escuro ---------- */
+  const darkMQ = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  const effectiveTheme = () => document.documentElement.dataset.theme || (darkMQ && darkMQ.matches ? 'dark' : 'light');
+  function paintThemeButtons() {
+    const dark = effectiveTheme() === 'dark';
+    document.querySelectorAll('.theme-toggle').forEach((b) => {
+      b.querySelector('use').setAttribute('href', dark ? '#i-sun' : '#i-moon');
+      b.setAttribute('aria-label', dark ? 'Mudar para tema claro' : 'Mudar para tema escuro');
+      b.title = dark ? 'Tema claro' : 'Tema escuro';
+    });
+  }
+  document.querySelectorAll('.theme-toggle').forEach((b) => b.addEventListener('click', () => {
+    const next = effectiveTheme() === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next; store.set('lc.theme', next); paintThemeButtons();
+  }));
+  if (darkMQ && darkMQ.addEventListener) darkMQ.addEventListener('change', paintThemeButtons);
+  paintThemeButtons();
+
   if (!cfg.url || !cfg.anonKey || !window.supabase) {
     $('boot').hidden = true;
     $('login').hidden = false;
@@ -125,8 +143,8 @@
 
   /* ---------- render ---------- */
   function buildSelects() {
-    const sel = $('contaSel'), f = $('fConta');
-    sel.textContent = ''; f.textContent = '';
+    const sel = $('contaSel'), f = $('fConta'), ec = $('eConta');
+    sel.textContent = ''; f.textContent = ''; ec.textContent = '';
     sel.add(new Option('Todas as contas (consolidado)', 'all'));
     for (const b of S.banks) {
       const g = document.createElement('optgroup'); g.label = b.code + ' · ' + b.name;
@@ -135,7 +153,7 @@
         const a = S.ACC[id], txt = id + ' · ' + a.num + ' — ' + a.name;
         g.appendChild(new Option(txt, String(id))); g2.appendChild(new Option(txt, String(id)));
       }
-      sel.appendChild(g); f.appendChild(g2);
+      sel.appendChild(g); f.appendChild(g2); ec.appendChild(g2.cloneNode(true));
     }
   }
 
@@ -147,7 +165,9 @@
     btn.setAttribute('aria-current', String(S.conta === id));
     const t = totals(list);
     const c = document.createElement('span'); c.className = 'code'; c.textContent = code;
-    const n = document.createElement('span'); n.className = 'name'; n.textContent = name;
+    const n = document.createElement('span'); n.className = 'name';
+    if (typeof name === 'string') n.textContent = name;
+    else { const b = document.createElement('b'); b.textContent = name.num; n.append(b, document.createTextNode(name.name)); }
     const m = document.createElement('span'); m.className = 'meta';
     const cnt = document.createElement('span');
     cnt.textContent = list.length ? list.length + (list.length === 1 ? ' lançamento' : ' lançamentos') : 'sem lançamentos';
@@ -166,7 +186,7 @@
       list.appendChild(h);
       for (const id of b.ids) {
         const a = S.ACC[id];
-        list.appendChild(accButton(id, String(id), a.num + ' — ' + a.name, monthEntries(id)));
+        list.appendChild(accButton(id, String(id), a, monthEntries(id)));
       }
     }
     $('contaSel').value = String(S.conta);
@@ -201,7 +221,9 @@
     else if (!ents.length) tb.appendChild(stateRow('Nenhum lançamento em ' + ymLabel(S.ym), 'Preencha data, histórico, tipo e valor acima e pressione Enter para lançar.'));
 
     for (const e of ents) {
-      const tr = document.createElement('tr'); tr.className = 'row' + (S.editId === e.id ? ' is-editing' : '');
+      const tr = document.createElement('tr'); tr.className = 'row';
+      tr.tabIndex = 0;
+      tr.setAttribute('aria-label', brDate(e.data) + ', ' + e.hist + ', ' + (e.tipo === 'E' ? 'entrada' : 'saída') + ' de R$ ' + money(e.valor) + '. Enter para editar.');
       const hist = document.createElement('td'); hist.className = 'hist';
       if (all) {
         const t = document.createElement('span'); t.className = 'acc-tag'; t.textContent = e.conta;
@@ -209,17 +231,17 @@
       }
       hist.appendChild(document.createTextNode(e.hist));
       const act = document.createElement('td'); act.className = 'act';
-      const ed = document.createElement('button'); ed.type = 'button'; ed.textContent = 'Editar';
-      ed.setAttribute('aria-label', 'Editar lançamento ' + e.hist);
-      ed.addEventListener('click', () => startEdit(e));
-      const del = document.createElement('button'); del.type = 'button';
+      const ed = iconButton('i-edit', 'row-btn', 'Editar lançamento');
+      ed.addEventListener('click', (ev) => { ev.stopPropagation(); openEdit(e); });
       const conf = S.confirmId === e.id;
-      del.className = conf ? 'confirm' : 'danger'; del.textContent = conf ? 'Confirmar exclusão' : 'Excluir';
-      del.setAttribute('aria-label', (conf ? 'Confirmar exclusão de ' : 'Excluir lançamento ') + e.hist);
-      del.addEventListener('click', () => askDelete(e));
+      const del = conf ? document.createElement('button') : iconButton('i-trash', 'row-btn del', 'Excluir lançamento');
+      if (conf) { del.type = 'button'; del.className = 'row-btn confirm'; del.textContent = 'Confirmar exclusão'; }
+      del.addEventListener('click', (ev) => { ev.stopPropagation(); askDelete(e); });
       act.append(ed, del);
+      tr.addEventListener('click', () => openEdit(e));
+      tr.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target === tr) openEdit(e); });
       tr.append(
-        td('day', e.data.slice(8, 10)),
+        td('day', e.data.slice(8, 10) + '/' + e.data.slice(5, 7)),
         hist,
         td('r in', e.tipo === 'E' ? money(e.valor) : ''),
         td('r out', e.tipo === 'S' ? money(e.valor) : ''),
@@ -241,6 +263,21 @@
     tot('in', 'Total de entradas', money(t.tin), nE + (nE === 1 ? ' lançamento' : ' lançamentos'));
     tot('out', 'Total de saídas', money(t.tout), nS + (nS === 1 ? ' lançamento' : ' lançamentos'));
     tot('dif', 'Entradas − saídas', netText(t.dif), 'Resultado de ' + ymLabel(S.ym));
+    if (t.dif < 0) T.lastChild.querySelector('.n').classList.add('neg');
+
+    const tf = $('tfoot'); tf.textContent = '';
+    if (ents.length) {
+      const tr = document.createElement('tr');
+      const c = td('', 'Totais do mês'); c.colSpan = 2;
+      tr.append(c, td('r in', money(t.tin)), td('r out', money(t.tout)), td('act', ''));
+      tf.appendChild(tr);
+    }
+  }
+  function iconButton(icon, cls, label) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = cls;
+    b.setAttribute('aria-label', label); b.title = label;
+    b.innerHTML = '<svg class="ico" aria-hidden="true"><use href="#' + icon + '"/></svg>';
+    return b;
   }
 
   function render() { renderSide(); renderSheet(); }
@@ -252,19 +289,8 @@
     if (!keepDate || $('fData').value.slice(0, 7) !== S.ym) $('fData').value = defaultDate();
     $('fHist').value = ''; $('fValor').value = '';
     ['fData', 'fHist', 'fValor'].forEach((id) => $(id).removeAttribute('aria-invalid'));
-    $('saveBtn').textContent = 'Lançar'; $('cancelBtn').hidden = true; $('editNote').hidden = true;
     if (S.conta !== 'all') $('fConta').value = String(S.conta);
     else if (!$('fConta').value && S.contas.length) $('fConta').value = String(S.contas[0].id);
-  }
-  function startEdit(e) {
-    S.editId = e.id; S.confirmId = null;
-    $('fData').value = e.data; $('fHist').value = e.hist;
-    $('fValor').value = fmt.format(e.valor / 100); $(e.tipo === 'E' ? 'tE' : 'tS').checked = true;
-    $('fConta').value = String(e.conta);
-    $('saveBtn').textContent = 'Salvar alteração'; $('cancelBtn').hidden = false;
-    $('editNote').textContent = 'Editando lançamento de ' + brDate(e.data);
-    $('editNote').hidden = false;
-    renderSheet(); $('fHist').focus();
   }
   async function askDelete(e) {
     if (S.confirmId !== e.id) {
@@ -277,7 +303,6 @@
     const { error } = await sb.from('lc_lancamentos').delete().eq('id', e.id);
     if (error) { toast('Não foi possível excluir: ' + errMsg(error), true); renderSheet(); return; }
     S.lanc = S.lanc.filter((x) => x.id !== e.id);
-    if (S.editId === e.id) resetForm(true);
     toast('Lançamento excluído.'); render();
   }
 
@@ -296,15 +321,9 @@
     const body = { conta_id: conta, data, historico: hist, tipo, valor: valor / 100 };
     $('saveBtn').disabled = true;
     try {
-      if (S.editId) {
-        const { error } = await sb.from('lc_lancamentos').update(body).eq('id', S.editId);
-        if (error) throw error;
-        toast('Lançamento alterado.');
-      } else {
-        const { error } = await sb.from('lc_lancamentos').insert(body);
-        if (error) throw error;
-        toast(data.slice(0, 7) !== S.ym ? 'Lançado em ' + ymLabel(data.slice(0, 7)) + '.' : (tipo === 'E' ? 'Entrada' : 'Saída') + ' de R$ ' + money(valor) + ' lançada.');
-      }
+      const { error } = await sb.from('lc_lancamentos').insert(body);
+      if (error) throw error;
+      toast(data.slice(0, 7) !== S.ym ? 'Lançado em ' + ymLabel(data.slice(0, 7)) + '.' : (tipo === 'E' ? 'Entrada' : 'Saída') + ' de R$ ' + money(valor) + ' lançada.');
       resetForm(true);
       await loadMonth();
       $('fHist').focus();
@@ -312,7 +331,60 @@
       toast('Não foi possível salvar: ' + errMsg(e), true);
     } finally { $('saveBtn').disabled = false; }
   });
-  $('cancelBtn').addEventListener('click', () => { resetForm(true); renderSheet(); });
+
+  /* ---------- editar lançamento (janela) ---------- */
+  function editMsg(msg) { $('editErr').textContent = msg || ''; $('editErr').hidden = !msg; }
+  function resetDelBtn() {
+    const b = $('eDel'); b.classList.remove('confirm'); b.querySelector('span').textContent = 'Excluir'; b.dataset.armed = '';
+  }
+  function openEdit(e) {
+    S.editId = e.id; S.confirmId = null;
+    $('eData').value = e.data; $('eHist').value = e.hist; $('eValor').value = fmt.format(e.valor / 100);
+    $(e.tipo === 'E' ? 'eTE' : 'eTS').checked = true;
+    $('eConta').value = String(e.conta);
+    const a = S.ACC[e.conta];
+    $('editSub').textContent = 'Lançado em ' + brDate(e.data) + (a ? ' · conta ' + a.id + ' (' + a.num + ')' : '');
+    ['eData', 'eHist', 'eValor'].forEach((id) => $(id).removeAttribute('aria-invalid'));
+    editMsg(''); resetDelBtn(); $('eSave').disabled = false;
+    $('editDlg').showModal(); $('eHist').focus(); $('eHist').select();
+  }
+  function closeEdit() { if ($('editDlg').open) $('editDlg').close(); }
+  $('editDlg').addEventListener('close', () => { S.editId = null; renderSheet(); });
+  $('editClose').addEventListener('click', closeEdit);
+  $('eCancel').addEventListener('click', closeEdit);
+  function eInvalid(id, msg) { $(id).setAttribute('aria-invalid', 'true'); $(id).focus(); editMsg(msg); }
+  $('editForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    ['eData', 'eHist', 'eValor'].forEach((id) => $(id).removeAttribute('aria-invalid'));
+    const data = $('eData').value, hist = $('eHist').value.trim(), valor = parseValor($('eValor').value);
+    const tipo = document.querySelector('input[name="etipo"]:checked').value, conta = +$('eConta').value;
+    if (!data) return eInvalid('eData', 'Informe a data.');
+    if (!hist) return eInvalid('eHist', 'Informe o histórico.');
+    if (isNaN(valor) || valor <= 0) return eInvalid('eValor', 'Valor inválido. Use o formato 1.234,56.');
+    if (!S.ACC[conta]) return editMsg('Escolha a conta do lançamento.');
+    $('eSave').disabled = true;
+    const { error } = await sb.from('lc_lancamentos').update({ conta_id: conta, data, historico: hist, tipo, valor: valor / 100 }).eq('id', S.editId);
+    $('eSave').disabled = false;
+    if (error) return editMsg('Não foi possível salvar: ' + errMsg(error));
+    closeEdit();
+    toast(data.slice(0, 7) !== S.ym ? 'Lançamento alterado e movido para ' + ymLabel(data.slice(0, 7)) + '.' : 'Lançamento alterado.');
+    await loadMonth();
+  });
+  $('eDel').addEventListener('click', async () => {
+    const b = $('eDel');
+    if (!b.dataset.armed) {
+      b.dataset.armed = '1'; b.classList.add('confirm'); b.querySelector('span').textContent = 'Confirmar exclusão';
+      clearTimeout(b._t); b._t = setTimeout(resetDelBtn, 4000);
+      return;
+    }
+    clearTimeout(b._t); b.disabled = true;
+    const id = S.editId;
+    const { error } = await sb.from('lc_lancamentos').delete().eq('id', id);
+    b.disabled = false;
+    if (error) { resetDelBtn(); return editMsg('Não foi possível excluir: ' + errMsg(error)); }
+    S.lanc = S.lanc.filter((x) => x.id !== id);
+    closeEdit(); toast('Lançamento excluído.'); render();
+  });
 
   /* ---------- navegação ---------- */
   function selectConta(id) { S.conta = id; store.set('lc.conta', String(id)); S.confirmId = null; if (!S.editId) resetForm(true); render(); }
@@ -326,6 +398,17 @@
   $('nextM').addEventListener('click', () => setYM(shiftYM(S.ym, 1)));
   $('ymInput').addEventListener('change', (e) => setYM(e.target.value));
   $('contaSel').addEventListener('change', (e) => selectConta(e.target.value === 'all' ? 'all' : +e.target.value));
+
+  /* ---------- imprimir / PDF ---------- */
+  $('printBtn').addEventListener('click', () => {
+    const d = new Date();
+    $('printMeta').textContent = 'Emitido em ' + d.toLocaleDateString('pt-BR') + ' às ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) +
+      (S.user ? ' por ' + (S.user.nome || S.user.email) : '') + ' · Livro Caixa CONSONORTE';
+    const old = document.title;
+    document.title = 'Movimento do Caixa - ' + (S.conta === 'all' ? 'Todas as contas' : 'Conta ' + S.conta) + ' - ' + ymLabel(S.ym);
+    window.print();
+    setTimeout(() => { document.title = old; }, 500);
+  });
 
   /* ---------- exportar ---------- */
   $('exportBtn').addEventListener('click', () => {
@@ -371,8 +454,11 @@
       return;
     }
     S.user = p;
-    $('whoami').textContent = (p.nome || p.email || session.user.email || '') + (p.papel === 'admin' ? ' · admin' : '');
+    const nome = p.nome || p.email || session.user.email || '';
+    $('whoami').textContent = nome;
     $('whoami').title = p.email || session.user.email || '';
+    $('whorole').textContent = p.papel === 'admin' ? 'Administrador' : 'Usuário';
+    $('avatar').textContent = nome.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
     $('usersBtn').hidden = p.papel !== 'admin';
     $('boot').hidden = true; $('login').hidden = true; $('app').hidden = false;
     resetForm(false); render();
@@ -398,6 +484,7 @@
     await sb.auth.signOut();
     S.lanc = []; S.loaded = false; S.user = null;
     if ($('usersDlg').open) $('usersDlg').close();
+    closeEdit();
     $('usersBtn').hidden = true;
     showLogin('');
   });

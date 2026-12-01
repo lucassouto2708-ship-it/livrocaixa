@@ -6,17 +6,37 @@
 <title>Livro Caixa · CONSONORTE</title>
 <meta name="description" content="Movimento do caixa das contas bancárias do CONSONORTE: entradas e saídas por conta e por mês.">
 <meta name="color-scheme" content="light dark">
+<script>try{var t=localStorage.getItem('lc.theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
+
+<!-- ícones (um conjunto só, traço 1.75) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></symbol>
+    <symbol id="i-print" viewBox="0 0 24 24"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></symbol>
+    <symbol id="i-out" viewBox="0 0 24 24"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l5-5-5-5M15 12H3"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  </defs>
+</svg>
 
 <!-- ============ LOGIN ============ -->
 <div id="login" class="login" hidden>
   <aside class="login-brand">
     <div>
+      <div class="lb-mark" aria-hidden="true">LC</div>
       <div class="lb-org">CONSONORTE · Consórcio Intermunicipal de Saúde</div>
       <div class="lb-name">Livro Caixa</div>
       <p class="lb-desc">Movimento do caixa das contas bancárias: entradas e saídas lançadas por conta e por mês.</p>
@@ -24,6 +44,7 @@
     <span class="cred-branco">Desenvolvido por <a href="https://lucas-souto-sites.vercel.app/" target="_blank" rel="noopener"><span class="brilho branco">Lucas Souto</span></a></span>
   </aside>
   <main class="login-main">
+    <button type="button" class="icon-btn theme-toggle login-theme" aria-label="Alternar tema claro/escuro" title="Alternar tema"><svg class="ico"><use href="#i-moon"/></svg></button>
     <form id="loginForm" class="login-form" novalidate>
       <h1>Entrar</h1>
       <p class="muted">Use o e-mail e a senha cadastrados pelo administrador.</p>
@@ -47,13 +68,16 @@
   <header class="top">
     <div class="wrap top-in">
       <div class="brand">
+        <span class="mark" aria-hidden="true">LC</span>
         <span class="logo">Livro Caixa <span class="logo-org">CONSONORTE</span></span>
         <a class="cred-top" href="https://lucas-souto-sites.vercel.app/" target="_blank" rel="noopener">por <b class="brilho">Lucas Souto</b></a>
       </div>
       <div class="who">
-        <span id="whoami"></span>
-        <button id="usersBtn" type="button" class="sm" hidden>Usuários</button>
-        <button id="logout" type="button" class="sm">Sair</button>
+        <button type="button" class="icon-btn theme-toggle" aria-label="Alternar tema claro/escuro" title="Alternar tema"><svg class="ico"><use href="#i-moon"/></svg></button>
+        <button id="usersBtn" type="button" class="ghost sm" hidden><svg class="ico"><use href="#i-users"/></svg><span>Usuários</span></button>
+        <span class="who-sep" aria-hidden="true"></span>
+        <span class="user-chip"><span class="avatar" id="avatar" aria-hidden="true"></span><span class="user-txt"><span id="whoami"></span><span id="whorole"></span></span></span>
+        <button id="logout" type="button" class="ghost sm" title="Sair"><svg class="ico"><use href="#i-out"/></svg><span>Sair</span></button>
       </div>
     </div>
   </header>
@@ -66,11 +90,12 @@
       </div>
       <div class="toolbar">
         <div class="month" role="group" aria-label="Mês de referência">
-          <button type="button" id="prevM" aria-label="Mês anterior">‹</button>
+          <button type="button" id="prevM" aria-label="Mês anterior"><svg class="ico"><use href="#i-left"/></svg></button>
           <input type="month" id="ymInput" aria-label="Mês de referência">
-          <button type="button" id="nextM" aria-label="Próximo mês">›</button>
+          <button type="button" id="nextM" aria-label="Próximo mês"><svg class="ico"><use href="#i-right"/></svg></button>
         </div>
-        <button type="button" id="exportBtn">Exportar CSV</button>
+        <button type="button" id="printBtn"><svg class="ico"><use href="#i-print"/></svg><span>Imprimir / PDF</span></button>
+        <button type="button" id="exportBtn"><svg class="ico"><use href="#i-down"/></svg><span>CSV</span></button>
       </div>
     </div>
 
@@ -83,13 +108,20 @@
 
     <div class="layout">
       <aside class="side" aria-label="Contas bancárias">
-        <div class="side-head">
-          <span>Contas</span><span>Resultado do mês</span>
-        </div>
+        <div class="side-head"><span>Contas</span><span>Resultado do mês</span></div>
         <div id="accList"></div>
       </aside>
 
       <section class="sheet" aria-labelledby="hAcct">
+        <!-- cabeçalho que só aparece na impressão -->
+        <div class="print-head">
+          <div class="ph-org">
+            <strong>CONSONORTE — Consórcio Intermunicipal de Saúde</strong>
+            <span>Minas Gerais · CNPJ 00.784.548/0001-70</span>
+          </div>
+          <div class="ph-title">Movimento do Caixa</div>
+        </div>
+
         <div class="sheet-head">
           <div class="sh-acc">
             <div class="lbl">Conta</div>
@@ -102,8 +134,10 @@
           </div>
         </div>
 
+        <div class="totals" id="totals" aria-label="Totais do mês"></div>
+
         <form class="entry" id="entryForm" autocomplete="off" novalidate>
-          <div class="editing-note" id="editNote" hidden></div>
+          <div class="entry-title"><svg class="ico"><use href="#i-plus"/></svg>Novo lançamento</div>
           <div class="fld f-data">
             <label class="f" for="fData">Data</label>
             <input type="date" id="fData" required>
@@ -129,27 +163,66 @@
           </div>
           <div class="form-actions">
             <button type="submit" class="primary" id="saveBtn">Lançar</button>
-            <button type="button" id="cancelBtn" hidden>Cancelar</button>
           </div>
         </form>
 
         <div class="tw">
           <table class="ledger">
             <thead><tr>
-              <th class="c-day">Dia</th><th>Histórico</th>
+              <th class="c-day">Data</th><th>Histórico</th>
               <th class="r">Entradas</th><th class="r">Saídas</th><th class="c-act"><span class="sr">Ações</span></th>
             </tr></thead>
             <tbody id="rows"></tbody>
+            <tfoot id="tfoot"></tfoot>
           </table>
         </div>
+        <p class="table-hint muted">Clique em um lançamento para editar ou excluir.</p>
 
-        <div class="totals" id="totals" aria-label="Totais do mês"></div>
+        <!-- rodapé que só aparece na impressão -->
+        <div class="print-foot">
+          <div class="sign"><span></span>Caixa</div>
+          <div class="sign"><span></span>Visto</div>
+          <div class="ph-meta" id="printMeta"></div>
+        </div>
       </section>
     </div>
   </main>
 
   <footer class="credito">Desenvolvido por <a href="https://lucas-souto-sites.vercel.app/" target="_blank" rel="noopener">Lucas Souto</a></footer>
 </div>
+
+<!-- ============ EDITAR LANÇAMENTO ============ -->
+<dialog id="editDlg" class="dlg dlg-sm" aria-labelledby="editTitle">
+  <form id="editForm" novalidate>
+    <div class="dlg-head">
+      <div>
+        <h2 id="editTitle">Editar lançamento</h2>
+        <p class="muted" id="editSub"></p>
+      </div>
+      <button type="button" class="icon-btn" id="editClose" aria-label="Fechar"><svg class="ico"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="dlg-body edit-grid">
+      <div class="fld"><label class="f" for="eData">Data</label><input type="date" id="eData" required></div>
+      <div class="fld"><label class="f" for="eValor">Valor (R$)</label><input type="text" id="eValor" class="valor" inputmode="decimal" required></div>
+      <div class="fld span2"><label class="f" for="eHist">Histórico</label><input type="text" id="eHist" maxlength="200" required></div>
+      <div class="fld span2"><label class="f" for="eConta">Conta</label><select id="eConta"></select></div>
+      <div class="fld span2">
+        <span class="f" id="etipoLbl">Tipo</span>
+        <div class="seg" role="radiogroup" aria-labelledby="etipoLbl">
+          <label class="in"><input type="radio" name="etipo" id="eTE" value="E"><span>Entrada</span></label>
+          <label class="out"><input type="radio" name="etipo" id="eTS" value="S"><span>Saída</span></label>
+        </div>
+      </div>
+      <p id="editErr" class="form-err span2" role="alert" hidden></p>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" class="danger" id="eDel"><svg class="ico"><use href="#i-trash"/></svg><span>Excluir</span></button>
+      <span class="grow"></span>
+      <button type="button" id="eCancel">Cancelar</button>
+      <button type="submit" class="primary" id="eSave">Salvar alteração</button>
+    </div>
+  </form>
+</dialog>
 
 <!-- ============ USUÁRIOS (só administrador) ============ -->
 <dialog id="usersDlg" class="dlg" aria-labelledby="usersTitle">
@@ -158,7 +231,7 @@
       <h2 id="usersTitle">Usuários</h2>
       <p class="muted">Quem pode entrar no Livro Caixa. Administradores também gerenciam usuários.</p>
     </div>
-    <button type="button" class="sm" id="usersClose">Fechar</button>
+    <button type="button" class="icon-btn" id="usersClose" aria-label="Fechar"><svg class="ico"><use href="#i-x"/></svg></button>
   </div>
   <form id="userForm" class="user-form" autocomplete="off" novalidate>
     <div class="fld"><label class="f" for="uNome">Nome</label><input id="uNome" required maxlength="80"></div>
