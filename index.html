@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Livro Caixa · CONSONORTE</title>
+<meta name="description" content="Movimento do caixa das contas bancárias do CONSONORTE: entradas e saídas por conta e por mês.">
+<meta name="color-scheme" content="light dark">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<!-- ============ LOGIN ============ -->
+<div id="login" class="login" hidden>
+  <aside class="login-brand">
+    <div>
+      <div class="lb-org">CONSONORTE · Consórcio Intermunicipal de Saúde</div>
+      <div class="lb-name">Livro Caixa</div>
+      <p class="lb-desc">Movimento do caixa das contas bancárias: entradas e saídas lançadas por conta e por mês.</p>
+    </div>
+    <span class="cred-branco">Desenvolvido por <a href="https://lucas-souto-sites.vercel.app/" target="_blank" rel="noopener"><span class="brilho branco">Lucas Souto</span></a></span>
+  </aside>
+  <main class="login-main">
+    <form id="loginForm" class="login-form" novalidate>
+      <h1>Entrar</h1>
+      <p class="muted">Use o e-mail e a senha cadastrados pelo administrador.</p>
+      <div class="fld">
+        <label class="f" for="lEmail">E-mail</label>
+        <input id="lEmail" name="email" type="email" required autocomplete="username">
+      </div>
+      <div class="fld">
+        <label class="f" for="lSenha">Senha</label>
+        <input id="lSenha" name="senha" type="password" required autocomplete="current-password">
+      </div>
+      <p id="loginErr" class="form-err" role="alert" hidden></p>
+      <button type="submit" class="primary block" id="loginBtn">Entrar</button>
+    </form>
+    <footer class="credito">Desenvolvido por <a href="https://lucas-souto-sites.vercel.app/" target="_blank" rel="noopener">Lucas Souto</a></footer>
+  </main>
+</div>
+
+<!-- ============ SISTEMA ============ -->
+<div id="app" hidden>
+  <header class="top">
+    <div class="wrap top-in">
+      <div class="brand">
+        <span class="logo">Livro Caixa <span class="logo-org">CONSONORTE</span></span>
+        <a class="cred-top" href="https://lucas-souto-sites.vercel.app/" target="_blank" rel="noopener">por <b class="brilho">Lucas Souto</b></a>
+      </div>
+      <div class="who">
+        <span id="whoami"></span>
+        <button id="logout" type="button" class="sm">Sair</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap main">
+    <div class="pagehead">
+      <div>
+        <h1>Movimento do caixa</h1>
+        <p class="muted" id="pageSub">Entradas e saídas por conta bancária</p>
+      </div>
+      <div class="toolbar">
+        <div class="month" role="group" aria-label="Mês de referência">
+          <button type="button" id="prevM" aria-label="Mês anterior">‹</button>
+          <input type="month" id="ymInput" aria-label="Mês de referência">
+          <button type="button" id="nextM" aria-label="Próximo mês">›</button>
+        </div>
+        <button type="button" id="exportBtn">Exportar CSV</button>
+      </div>
+    </div>
+
+    <div id="banner" class="alert" role="status" hidden></div>
+
+    <div class="mobile-pick">
+      <label class="f" for="contaSel">Conta</label>
+      <select id="contaSel"></select>
+    </div>
+
+    <div class="layout">
+      <aside class="side" aria-label="Contas bancárias">
+        <div class="side-head">
+          <span>Contas</span><span>Resultado do mês</span>
+        </div>
+        <div id="accList"></div>
+      </aside>
+
+      <section class="sheet" aria-labelledby="hAcct">
+        <div class="sheet-head">
+          <div class="sh-acc">
+            <div class="lbl">Conta</div>
+            <h2 id="hAcct"></h2>
+            <div class="muted sub" id="hSub"></div>
+          </div>
+          <div class="sh-when">
+            <div class="lbl">Mês</div>
+            <div class="v" id="hMonth"></div>
+          </div>
+        </div>
+
+        <form class="entry" id="entryForm" autocomplete="off" novalidate>
+          <div class="editing-note" id="editNote" hidden></div>
+          <div class="fld f-data">
+            <label class="f" for="fData">Data</label>
+            <input type="date" id="fData" required>
+          </div>
+          <div class="fld f-hist">
+            <label class="f" for="fHist">Histórico</label>
+            <input type="text" id="fHist" maxlength="200" required placeholder="Ex.: Salário 09/2026, Rateio município 10/2026">
+          </div>
+          <div class="fld f-conta" id="fContaWrap" hidden>
+            <label class="f" for="fConta">Conta</label>
+            <select id="fConta"></select>
+          </div>
+          <div class="fld f-tipo">
+            <span class="f" id="tipoLbl">Tipo</span>
+            <div class="seg" role="radiogroup" aria-labelledby="tipoLbl">
+              <label class="in"><input type="radio" name="tipo" id="tE" value="E" checked><span>Entrada</span></label>
+              <label class="out"><input type="radio" name="tipo" id="tS" value="S"><span>Saída</span></label>
+            </div>
+          </div>
+          <div class="fld f-valor">
+            <label class="f" for="fValor">Valor (R$)</label>
+            <input type="text" id="fValor" class="valor" inputmode="decimal" required placeholder="0,00">
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="primary" id="saveBtn">Lançar</button>
+            <button type="button" id="cancelBtn" hidden>Cancelar</button>
+          </div>
+        </form>
+
+        <div class="tw">
+          <table class="ledger">
+            <thead><tr>
+              <th class="c-day">Dia</th><th>Histórico</th>
+              <th class="r">Entradas</th><th class="r">Saídas</th><th class="c-act"><span class="sr">Ações</span></th>
+            </tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+
+        <div class="totals" id="totals" aria-label="Totais do mês"></div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="credito">Desenvolvido por <a href="https://lucas-souto-sites.vercel.app/" target="_blank" rel="noopener">Lucas Souto</a></footer>
+</div>
+
+<div id="boot" class="boot" role="status">Carregando…</div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="js/config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
