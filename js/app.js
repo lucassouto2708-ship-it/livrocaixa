@@ -494,6 +494,13 @@
     const e = $('userErr'); e.textContent = msg || ''; e.hidden = !msg; e.classList.toggle('ok', !!ok);
   }
   const papelTxt = (p) => (p === 'admin' ? 'Administrador' : 'Usuário');
+  // Mensagens das funções do banco já vêm em português; o resto passa pelo errMsg.
+  const dbMsg = (e, prefix) => {
+    const m = (e && e.message) || '';
+    if (/^(Já existe|Informe|A senha|Só administradores|Papel inválido|Usuário não encontrado|Você não pode|O sistema precisa)/.test(m)) return m;
+    if (/function .*lc_(criar_usuario|redefinir_senha).* does not exist|Could not find the function/i.test(m)) return 'Falta atualizar o banco: rode o supabase/schema.sql novo no SQL Editor.';
+    return prefix + errMsg(e);
+  };
   async function loadUsers() {
     const { data, error } = await sb.from('lc_perfis').select('id,nome,email,papel,ativo').order('nome');
     const tb = $('usersRows'); tb.textContent = '';
@@ -516,10 +523,31 @@
         const b2 = document.createElement('button'); b2.type = 'button';
         b2.textContent = u.ativo ? 'Desativar' : 'Reativar';
         b2.addEventListener('click', () => updUser(u.id, { ativo: !u.ativo }, b2));
-        act.append(b1, b2);
+        const b3 = document.createElement('button'); b3.type = 'button'; b3.textContent = 'Nova senha';
+        b3.addEventListener('click', () => askPassword(u, act));
+        act.append(b3, b1, b2);
       }
       tr.append(n, e, pa, st, act); tb.appendChild(tr);
     }
+  }
+  function askPassword(u, cell) {
+    cell.textContent = '';
+    const inp = document.createElement('input'); inp.type = 'text'; inp.placeholder = 'nova senha (mín. 6)'; inp.className = 'pw-inp';
+    inp.setAttribute('aria-label', 'Nova senha para ' + (u.nome || u.email)); inp.autocomplete = 'new-password';
+    const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'primary'; ok.textContent = 'Salvar';
+    const no = document.createElement('button'); no.type = 'button'; no.textContent = 'Cancelar';
+    cell.append(inp, ok, no); inp.focus();
+    const save = async () => {
+      if (inp.value.length < 6) { userMsg('A senha precisa ter pelo menos 6 caracteres.'); inp.focus(); return; }
+      ok.disabled = true; userMsg('');
+      const { error } = await sb.rpc('lc_redefinir_senha', { p_id: u.id, p_senha: inp.value });
+      if (error) { ok.disabled = false; userMsg(dbMsg(error, 'Não foi possível trocar a senha: ')); return; }
+      userMsg('Senha de ' + (u.nome || u.email) + ' alterada. Passe a nova senha para a pessoa.', true);
+      loadUsers();
+    };
+    ok.addEventListener('click', save);
+    inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); save(); } if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); loadUsers(); } });
+    no.addEventListener('click', loadUsers);
   }
   async function updUser(id, patch, btn) {
     btn.disabled = true; userMsg('');
@@ -541,23 +569,14 @@
     if (senha.length < 6) { userMsg('A senha precisa ter pelo menos 6 caracteres.'); $('uSenha').focus(); return; }
     $('uSave').disabled = true;
     try {
-      // Cria o login por um cliente separado (sem sessão), para não trocar o usuário logado.
-      const sb2 = window.supabase.createClient(cfg.url, cfg.anonKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
-      const { data, error } = await sb2.auth.signUp({ email, password: senha });
-      if (error) {
-        if (/already registered|already exists/i.test(error.message)) throw new Error('Já existe um login com este e-mail.');
-        if (/signups? not allowed|disabled/i.test(error.message)) throw new Error('O cadastro está desligado no Supabase. Ligue "Allow new users to sign up" em Authentication.');
-        throw error;
-      }
-      const u = data && data.user;
-      if (!u || (u.identities && u.identities.length === 0)) throw new Error('Já existe um login com este e-mail.');
-      const { error: e2 } = await sb.from('lc_perfis').insert({ id: u.id, nome, email, papel, ativo: true });
-      if (e2) throw e2;
+      // Cria o login direto no banco (já confirmado, sem e-mail de confirmação).
+      const { error } = await sb.rpc('lc_criar_usuario', { p_nome: nome, p_email: email, p_senha: senha, p_papel: papel });
+      if (error) throw error;
       $('userForm').reset();
-      userMsg(data.session ? nome + ' foi criado(a) e já pode entrar.' : nome + ' foi criado(a). O Supabase está pedindo confirmação de e-mail: desligue "Confirm email" ou confirme o usuário em Authentication.', true);
+      userMsg(nome + ' foi criado(a) e já pode entrar com o e-mail ' + email + ' e a senha definida.', true);
       await loadUsers();
     } catch (e) {
-      userMsg(e.message && /^(Já existe|O cadastro)/.test(e.message) ? e.message : 'Não foi possível criar: ' + errMsg(e));
+      userMsg(dbMsg(e, 'Não foi possível criar: '));
     } finally { $('uSave').disabled = false; }
   });
 

@@ -304,6 +304,7 @@ table.users{width:100%;border-collapse:collapse;font-size:13px;min-width:620px}
 .users td.act{white-space:nowrap;text-align:right;padding-right:var(--s4)}
 .users td.act button{height:28px;padding:0 var(--s3);font-size:12px;margin-left:var(--s1)}
 .users .email{color:var(--text-2);overflow-wrap:anywhere}
+.users .pw-inp{width:170px;height:28px;font-size:12.5px;vertical-align:middle}
 @media (max-width:760px){.users td{white-space:nowrap}.users .email{overflow-wrap:normal}}
 .pill{display:inline-block;font-size:11px;font-weight:600;padding:1px 8px;border-radius:var(--r-sm);border:1px solid var(--border-strong);color:var(--text-2);background:var(--subtle)}
 .pill.admin{color:var(--primary);border-color:var(--primary-line);background:var(--primary-soft)}

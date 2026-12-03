@@ -91,6 +91,72 @@ end $$;
 revoke all on function public.lc_primeiro_acesso() from public, anon;
 grant execute on function public.lc_primeiro_acesso() to authenticated;
 
+-- Administrador cria usuário direto pela plataforma: o login já nasce confirmado,
+-- sem e-mail de confirmação e sem depender das opções de cadastro do Supabase.
+create extension if not exists pgcrypto with schema extensions;
+create or replace function public.lc_criar_usuario(p_nome text, p_email text, p_senha text, p_papel text default 'usuario')
+returns uuid
+language plpgsql security definer set search_path = public, extensions, auth as $$
+declare v_id uuid; v_email text := lower(trim(p_email));
+begin
+  if not public.lc_is_admin() then raise exception 'Só administradores podem criar usuários.'; end if;
+  if coalesce(trim(p_nome),'') = '' then raise exception 'Informe o nome.'; end if;
+  if v_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then raise exception 'Informe um e-mail válido.'; end if;
+  if length(coalesce(p_senha,'')) < 6 then raise exception 'A senha precisa ter pelo menos 6 caracteres.'; end if;
+  if p_papel not in ('admin','usuario') then raise exception 'Papel inválido.'; end if;
+
+  select id into v_id from auth.users where lower(email) = v_email limit 1;
+  if v_id is not null then
+    if exists (select 1 from public.lc_perfis where id = v_id) then
+      raise exception 'Já existe um usuário com este e-mail.';
+    end if;
+    -- login criado antes (ex.: preso esperando confirmação): confirma e define a senha
+    update auth.users
+       set encrypted_password = extensions.crypt(p_senha, extensions.gen_salt('bf')),
+           email_confirmed_at = coalesce(email_confirmed_at, now()),
+           confirmation_token = '', updated_at = now()
+     where id = v_id;
+  else
+    v_id := gen_random_uuid();
+    insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+                            raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+                            confirmation_token, recovery_token, email_change_token_new, email_change)
+    values ('00000000-0000-0000-0000-000000000000', v_id, 'authenticated', 'authenticated', v_email,
+            extensions.crypt(p_senha, extensions.gen_salt('bf')), now(),
+            '{"provider":"email","providers":["email"]}'::jsonb, jsonb_build_object('nome', trim(p_nome)),
+            now(), now(), '', '', '', '');
+    insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+    values (gen_random_uuid(), v_id, v_id::text,
+            jsonb_build_object('sub', v_id::text, 'email', v_email, 'email_verified', true),
+            'email', now(), now(), now());
+  end if;
+
+  insert into public.lc_perfis (id, nome, email, papel, ativo)
+  values (v_id, trim(p_nome), v_email, p_papel, true);
+  return v_id;
+end $$;
+revoke all on function public.lc_criar_usuario(text,text,text,text) from public, anon;
+grant execute on function public.lc_criar_usuario(text,text,text,text) to authenticated;
+
+-- Administrador define uma nova senha para outro usuário (esqueceu a senha).
+create or replace function public.lc_redefinir_senha(p_id uuid, p_senha text) returns void
+language plpgsql security definer set search_path = public, extensions, auth as $$
+begin
+  if not public.lc_is_admin() then raise exception 'Só administradores podem redefinir senhas.'; end if;
+  if length(coalesce(p_senha,'')) < 6 then raise exception 'A senha precisa ter pelo menos 6 caracteres.'; end if;
+  if not exists (select 1 from public.lc_perfis where id = p_id) then raise exception 'Usuário não encontrado.'; end if;
+  update auth.users
+     set encrypted_password = extensions.crypt(p_senha, extensions.gen_salt('bf')),
+         email_confirmed_at = coalesce(email_confirmed_at, now()), updated_at = now()
+   where id = p_id;
+end $$;
+revoke all on function public.lc_redefinir_senha(uuid,text) from public, anon;
+grant execute on function public.lc_redefinir_senha(uuid,text) to authenticated;
+
+-- Libera quem já foi cadastrado no sistema e ficou esperando confirmar e-mail.
+update auth.users set email_confirmed_at = now(), confirmation_token = ''
+ where email_confirmed_at is null and id in (select id from public.lc_perfis);
+
 -- Proteções dos perfis: ninguém altera o próprio papel/ativo e o sistema nunca fica sem admin ativo.
 create or replace function public.lc_guard_perfil() returns trigger
 language plpgsql security definer set search_path = public as $$
@@ -174,8 +240,6 @@ end $$;
 
 -- ---------- usuários ----------
 -- O PRIMEIRO usuário que entrar no sistema (com lc_perfis vazia) vira administrador automaticamente.
--- Depois, o administrador cria os demais pela tela "Usuários" do próprio sistema.
--- Para isso funcionar, em Authentication > Sign In / Providers > Email:
---   * "Allow new users to sign up" LIGADO (a tela de usuários usa o cadastro do Supabase);
---   * "Confirm email" DESLIGADO (o usuário criado já entra direto).
--- Quem se cadastrar por fora não vê nada: sem perfil ativo em lc_perfis o RLS bloqueia tudo.
+-- Depois, o administrador cria os demais pela tela "Usuários" do próprio sistema
+-- (função lc_criar_usuario): o login já nasce confirmado e nenhum e-mail é enviado.
+-- Pode desligar "Allow new users to sign up" em Authentication: o sistema não depende dele.
